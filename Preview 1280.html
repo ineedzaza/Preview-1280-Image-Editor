@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image Effects Example</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #111; color: #eee; padding: 20px; }
+  input, button { margin: 10px 0; padding: 5px; display: block; }
+  canvas { margin-top: 20px; border: 1px solid #555; }
+</style>
+</head>
+<body>
+
+<h1>Image Effects Example</h1>
+
+<input type="file" id="imageInput" accept="image/*">
+<button id="applyEffects">Apply Effects</button>
+<canvas id="canvas"></canvas>
+
+<script>
+const imageInput = document.getElementById('imageInput');
+const applyBtn = document.getElementById('applyEffects');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let img = new Image();
+
+imageInput.addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (file) {
+    img.src = URL.createObjectURL(file);
+    img.onload = () => {
+      canvas.width = img.width;
+      canvas.height = img.height;
+      ctx.drawImage(img, 0, 0);
+    }
+  }
+});
+
+applyBtn.addEventListener('click', () => {
+  if (!img.src) return alert("Please select an image first.");
+
+  // Step 1: Flip horizontally
+  ctx.save();
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.scale(-1,1); // horizontal flip
+  ctx.drawImage(img, -canvas.width, 0);
+  ctx.restore();
+
+  // Step 2: Mirror right (copy left half to right half)
+  const imageData = ctx.getImageData(0,0,canvas.width,canvas.height);
+  const width = canvas.width;
+  const height = canvas.height;
+  for(let y=0;y<height;y++){
+    for(let x=0;x<width/2;x++){
+      const idx = (y*width + x)*4;
+      const mirrorIdx = (y*width + (width-1-x))*4;
+      imageData.data[mirrorIdx] = imageData.data[idx];       // R
+      imageData.data[mirrorIdx+1] = imageData.data[idx+1];   // G
+      imageData.data[mirrorIdx+2] = imageData.data[idx+2];   // B
+    }
+  }
+  ctx.putImageData(imageData,0,0);
+
+  // Step 3: Hue shift 0-180 (simple approximation)
+  const data = ctx.getImageData(0,0,canvas.width,canvas.height);
+  for(let i=0;i<data.data.length;i+=4){
+    let r=data.data[i], g=data.data[i+1], b=data.data[i+2];
+    let max=Math.max(r,g,b), min=Math.min(r,g,b);
+    let h=(max+min)/2;
+    data.data[i] = (r + 90) % 255;  // simple 90 deg hue shift
+    data.data[i+1] = (g + 90) % 255;
+    data.data[i+2] = (b + 90) % 255;
+  }
+  ctx.putImageData(data,0,0);
+
+  // Step 4: Wave vertical 0.999 (simple sine vertical distortion)
+  const temp = ctx.getImageData(0,0,canvas.width,canvas.height);
+  const waveData = ctx.createImageData(canvas.width, canvas.height);
+  const amplitude = 20; // pixels
+  for(let y=0;y<canvas.height;y++){
+    const offset = Math.sin(y*0.05)*amplitude*0.999;
+    for(let x=0;x<canvas.width;x++){
+      const srcIdx = (y*canvas.width + x)*4;
+      let newX = Math.floor(x + offset);
+      if(newX<0) newX=0;
+      if(newX>=canvas.width) newX=canvas.width-1;
+      const dstIdx = (y*canvas.width + newX)*4;
+      waveData.data[dstIdx] = temp.data[srcIdx];
+      waveData.data[dstIdx+1] = temp.data[srcIdx+1];
+      waveData.data[dstIdx+2] = temp.data[srcIdx+2];
+      waveData.data[dstIdx+3] = temp.data[srcIdx+3];
+    }
+  }
+  ctx.putImageData(waveData,0,0);
+});
+</script>
+
+</body>
+</html>
